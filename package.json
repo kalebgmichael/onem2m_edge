@@ -1,0 +1,21 @@
+{
+  "name": "onem2m-smartcar-client",
+  "version": "1.0.0",
+  "description": "Node.js client for oneM2M SmartCar Application",
+  "main": "onem2m-client.js",
+  "scripts": {
+    "start": "node onem2m-client.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "onem2m",
+    "mec",
+    "smartcar",
+    "iot"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "uuid": "^9.0.0"
+  }
+}

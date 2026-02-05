@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  onem2m-smartcar:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: onem2m-smartcar-client
+    restart: unless-stopped
+    
+    # Port mapping for notification server
+    ports:
+      - "9876:9876"
+    
+    # Environment variables (override defaults)
+    environment:
+      - NODE_ENV=production
+      - SERVER_PORT=9876
+      - SERVER_IP=0.0.0.0
+      # Add any other environment variables you need
+      # - SANDBOX_NAME=sbxvzrh6or
+      # - DEVICE_ID=10.100.0.1
+    
+    # Network mode - use host network if you need direct access to MEC platform
+    # network_mode: "host"
+    
+    # Or use bridge mode with custom network (default)
+  
+    
+    # Volume mounting for logs or configuration (optional)
+    volumes:
+      - ./logs:/app/logs
+      # Mount config file if you want to externalize configuration
+      # - ./config.json:/app/config.json:ro
+    
+    # Health check to ensure container is running properly
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:9876/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    
+    # Resource limits (optional but recommended)
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+
+
+# Optional: Volume for persistent data
+volumes:
+  onem2m-logs:
+    driver: local
