@@ -20,9 +20,15 @@ const DeviceId = "10.100.0.1";     // This is the IP of UE moving on map in Sand
 const ams_pltf = "mep1";
 
 // Endpoints for receiving notifications from MEC platform
-const server_port = "9876"; // Port to listen on for notifications
+const server_port = "5000"; // Port to listen on for notifications
 const ams_notification_endpoint = "/ams/notify";
-const server_ip = "0.0.0.0"; // IP address to listen on for notifications
+const ams_pltf_endpoint = "/notifications";  
+
+// Notification Settings (Matching your Go App)
+const PORT = 5000;
+const PATH = "/notifications";
+const server_ip = "0.0.0.0"; // Local bind
+const server_ip_public = "https://massroc.labtlclivorno.it";// IP address to listen on for notifications
 
 /**
  * SendMECRequest - Sends a generic MEC platform HTTP request
@@ -37,15 +43,15 @@ function sendMECRequest(method, url, payload = null) {
         const urlObj = new URL(url);
         const isHttps = urlObj.protocol === 'https:';
         const client = isHttps ? https : http;
-        
+
         // Prepare headers
         const headers = {
             'Accept': 'application/json',
             'User-Agent': 'Node-http-client/1.1'
         };
-        
+
         let bodyString = '';
-        
+
         // Handle payload for non-GET requests
         if (method !== 'GET' && payload !== null) {
             bodyString = JSON.stringify(payload);
@@ -53,21 +59,21 @@ function sendMECRequest(method, url, payload = null) {
             headers['Content-Length'] = Buffer.byteLength(bodyString);
             console.log('Request body:', bodyString);
         }
-        
+
         // Configure request options
         const options = {
             method: method,
             headers: headers,
             rejectUnauthorized: false // Equivalent to InsecureSkipVerify in Go
         };
-        
+
         const req = client.request(url, options, (res) => {
             let responseBody = '';
-            
+
             res.on('data', (chunk) => {
                 responseBody += chunk;
             });
-            
+
             res.on('end', () => {
                 resolve({
                     statusCode: res.statusCode,
@@ -76,22 +82,22 @@ function sendMECRequest(method, url, payload = null) {
                 });
             });
         });
-        
+
         req.on('error', (error) => {
             reject(new Error(`Failed to send request: ${error.message}`));
         });
-        
+
         // Set timeout (10 seconds like in Go)
         req.setTimeout(10000, () => {
             req.destroy();
             reject(new Error('Request timeout'));
         });
-        
+
         // Write body if present
         if (bodyString) {
             req.write(bodyString);
         }
-        
+
         req.end();
     });
 }
@@ -104,11 +110,11 @@ function sendMECRequest(method, url, payload = null) {
 async function getAppInstances(url) {
     try {
         const resp = await sendMECRequest('GET', url, null);
-        
+
         if (resp.statusCode !== 200) {
             throw new Error(`Failed to get MEC App Instance ID: received status code ${resp.statusCode}`);
         }
-        
+
         const allAppInstances = JSON.parse(resp.body);
         return allAppInstances;
     } catch (error) {
@@ -124,11 +130,11 @@ async function getAppInstances(url) {
 async function getIotPlatformInfo(url) {
     try {
         const resp = await sendMECRequest('GET', url, null);
-        
+
         if (resp.statusCode !== 200) {
             throw new Error(`Failed to get IoT platform info: received status code ${resp.statusCode}`);
         }
-        
+
         const platformInfo = JSON.parse(resp.body);
         return platformInfo;
     } catch (error) {
@@ -148,12 +154,12 @@ async function getIotPlatformInfo(url) {
 function makeOneM2MRequest(method, url, body = '', ty = null, originator = AE_ID) {
     return new Promise((resolve, reject) => {
         const reqID = uuidv4();
-        
+
         // Parse URL to determine if HTTP or HTTPS
         const urlObj = new URL(url);
         const isHttps = urlObj.protocol === 'https:';
         const client = isHttps ? https : http;
-        
+
         // Prepare headers
         const headers = {
             'X-M2M-Origin': originator,
@@ -162,31 +168,31 @@ function makeOneM2MRequest(method, url, body = '', ty = null, originator = AE_ID
             'Accept': 'application/json',
             'Authorization': 'Basic ' + Buffer.from('CAdmin:ikram123').toString('base64')
         };
-        
+
         // Add Content-Type for POST requests
         if (method === 'POST' && ty !== null) {
             headers['Content-Type'] = `application/json;ty=${ty}`;
         }
-        
+
         // Add Content-Length for requests with body
         if (body) {
             headers['Content-Length'] = Buffer.byteLength(body);
         }
-        
+
         // Configure request options
         const options = {
             method: method,
             headers: headers,
             rejectUnauthorized: false // Equivalent to InsecureSkipVerify in Go
         };
-        
+
         const req = client.request(url, options, (res) => {
             let responseBody = '';
-            
+
             res.on('data', (chunk) => {
                 responseBody += chunk;
             });
-            
+
             res.on('end', () => {
                 resolve({
                     statusCode: res.statusCode,
@@ -195,22 +201,22 @@ function makeOneM2MRequest(method, url, body = '', ty = null, originator = AE_ID
                 });
             });
         });
-        
+
         req.on('error', (error) => {
             reject(new Error(`Failed to send request: ${error.message}`));
         });
-        
+
         // Set timeout (10 seconds like in Go)
         req.setTimeout(10000, () => {
             req.destroy();
             reject(new Error('Request timeout'));
         });
-        
+
         // Write body if present
         if (body) {
             req.write(body);
         }
-        
+
         req.end();
     });
 }
@@ -228,7 +234,7 @@ function makeOneM2MRequest(method, url, body = '', ty = null, originator = AE_ID
  */
 async function createAE(_platformURL, _cse_name, _cse_id, _App_Name, _App_Id, _AE_ID, _remote_cse_id) {
     console.log('Creating Application Entity (AE)...');
-    
+
     const reqBody = JSON.stringify({
         "m2m:ae": {
             "rn": _App_Name,
@@ -239,13 +245,13 @@ async function createAE(_platformURL, _cse_name, _cse_id, _App_Name, _App_Id, _A
             "at": [_remote_cse_id]
         }
     });
-    
+
     const url = `${_platformURL}/~${_cse_id}/${_cse_name}`;
     console.log('url (Create AE):', url);
-    
+
     try {
         const resp = await makeOneM2MRequest('POST', url, reqBody, 2, _AE_ID);
-        
+
         if (resp.statusCode === 201) {
             console.log('✓ Application Entity (AE) created successfully');
             return;
@@ -273,7 +279,7 @@ async function createAE(_platformURL, _cse_name, _cse_id, _App_Name, _App_Id, _A
  */
 async function createContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID, _containerName, _remote_cse_id) {
     console.log('Creating Container...');
-    
+
     const reqBody = JSON.stringify({
         "m2m:cnt": {
             "rn": _containerName,
@@ -283,13 +289,13 @@ async function createContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_
             "aa": ["lbl"]
         }
     });
-    
+
     const url = `${_platformURL}/~/${_cse_id}/${_cse_name}/${_App_Name}`;
     console.log('url (Create Container):', url);
-    
+
     try {
         const resp = await makeOneM2MRequest('POST', url, reqBody, 3, _AE_ID);
-        
+
         if (resp.statusCode === 201) {
             console.log('✓ Container created successfully');
             return;
@@ -316,12 +322,12 @@ async function createContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_
  */
 async function retrieveContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID, _containerName) {
     console.log('Verifying Container...');
-    
+
     const url = `${_platformURL}/~/${_cse_id}/${_cse_name}/${_App_Name}/${_containerName}`;
-    
+
     try {
         const resp = await makeOneM2MRequest('GET', url, '', 0, _AE_ID);
-        
+
         if (resp.statusCode === 200) {
             console.log('✓ Container verified successfully');
             return;
@@ -346,10 +352,10 @@ async function retrieveContainer(_platformURL, _cse_name, _cse_id, _App_Name, _A
  */
 async function createContentInstance(_platformURL, _cse_name, _App_Name, _AE_ID, _containerName, _remote_cse_id, data) {
     console.log(`Creating ContentInstance with data: ${data}`);
-    
+
     // Escape JSON quotes in the content field
     const escapedData = data.replace(/"/g, '\\"');
-    
+
     const reqBody = JSON.stringify({
         "m2m:cin": {
             "con": escapedData,
@@ -358,12 +364,12 @@ async function createContentInstance(_platformURL, _cse_name, _App_Name, _AE_ID,
             "aa": ["lbl", "con"]
         }
     });
-    
+
     const url = `${_platformURL}/${_cse_name}/${_App_Name}/${_containerName}`;
-    
+
     try {
         const resp = await makeOneM2MRequest('POST', url, reqBody, 4, _AE_ID);
-        
+
         if (resp.statusCode === 201) {
             console.log('✓ ContentInstance created successfully');
             return;
@@ -387,10 +393,10 @@ async function createContentInstance(_platformURL, _cse_name, _App_Name, _AE_ID,
 async function retrieveLatestData(_platformURL, _cse_name, _App_Name, _AE_ID, _containerName) {
     // Use 'la' (latest) to get the most recent ContentInstance
     const url = `${_platformURL}/${_cse_name}/${_App_Name}/${_containerName}/la`;
-    
+
     try {
         const resp = await makeOneM2MRequest('GET', url, '', 0, _AE_ID);
-        
+
         if (resp.statusCode === 200) {
             console.log('✓ Latest data retrieved successfully');
             return resp.body;
@@ -401,6 +407,91 @@ async function retrieveLatestData(_platformURL, _cse_name, _App_Name, _AE_ID, _c
         throw new Error(`Error retrieving data: ${error.message}`);
     }
 }
+/**
+ * CreateSubscription - creates a oneM2M subscription under a container
+ * Node.js equivalent of the provided Go code
+ */
+async function createSubscription(
+    _platformURL,
+    _cse_name,
+    _App_Name,
+    _containerName,
+    notificationEndpoint
+) {
+    console.log('Creating Subscription...');
+
+    const reqBody = JSON.stringify({
+        "m2m:sub": {
+            "rn": "DataSyncSub",
+            "nu": [notificationEndpoint],
+            "nct": 1,
+            "enc": {
+                "net": [3] // Notify on ContentInstance creation
+            }
+        }
+    });
+
+    // IMPORTANT: subscription is created UNDER the container
+    const url = `${_platformURL}/${_cse_name}/${_App_Name}/${_containerName}`;
+    console.log('url (Create Subscription):', url);
+
+    try {
+        const resp = await makeOneM2MRequest(
+            'POST',
+            url,
+            reqBody,
+            23,        // ty = 23 (subscription)
+            'CAdmin'   // same as Go code
+        );
+
+        if (resp.statusCode === 201) {
+            console.log('✓ Subscription created successfully');
+        } else if (resp.statusCode === 409) {
+            console.log('⚠ Subscription already exists');
+        } else {
+            throw new Error(`Subscription failed: ${resp.statusCode}, body: ${resp.body}`);
+        }
+    } catch (error) {
+        throw new Error(`Error creating subscription: ${error.message}`);
+    }
+}
+
+/**
+ * oneM2M Notification Server
+ * Receives notifications from subscriptions
+ */
+/**
+ * oneM2M Notification Server
+ * Receives notifications from subscriptions
+ */
+/**
+ * oneM2M Notification Server
+ * Receives notifications from subscriptions
+ */
+function startNotificationServer() {
+    http.createServer((req, res) => {
+        if (req.method === "POST" && req.url === PATH) {
+            let body = "";
+            req.on("data", chunk => body += chunk);
+            req.on("end", () => {
+                try {
+                    const payload = JSON.parse(body);
+                    console.log("RECEIVED NOTIFICATION:", JSON.stringify(payload, null, 2));
+                } catch (e) {
+                    console.error("Error parsing notification");
+                }
+                res.writeHead(204);
+                res.end();
+            });
+        } else {
+            res.writeHead(404);
+            res.end();
+        }
+    }).listen(PORT, server_ip, () => {
+        console.log(`Listener active on http://0.0.0.0:${PORT}${PATH}`);
+    });
+}
+
 
 /**
  * DeregisterAE - Deletes the Application Entity from the platform
@@ -413,12 +504,12 @@ async function retrieveLatestData(_platformURL, _cse_name, _App_Name, _AE_ID, _c
  */
 async function deregisterAE(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID) {
     console.log('Deregistering Application Entity (AE)...');
-    
+
     const url = `${_platformURL}/~${_cse_id}/${_cse_name}/${_App_Name}`;
-    
+
     try {
         const resp = await makeOneM2MRequest('DELETE', url, '', 0, _AE_ID);
-        
+
         if (resp.statusCode === 200 || resp.statusCode === 204) {
             console.log('✓ Application Entity deregistered successfully');
             return;
@@ -449,26 +540,38 @@ async function deregisterAE(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID)
 async function initOneM2MApp(_platformURL, _cse_name, _cse_id, _App_Name, _App_Id, _AE_ID, _containerName, _remote_cse_id) {
     console.log(`Initializing oneM2M application: ${_App_Name}`);
     console.log(`Connecting to MN-CSE: ${_platformURL}`);
-    
+
     try {
         // Create Application Entity
         await createAE(_platformURL, _cse_name, _cse_id, _App_Name, _App_Id, _AE_ID, _remote_cse_id);
-        
+
         // Wait briefly to ensure AE is registered (like in Go code)
         await new Promise(resolve => setTimeout(resolve, 2000));
-        
+
         // Create Container
         await createContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID, _containerName, _remote_cse_id);
-        
+
         // Verify container
         try {
             await retrieveContainer(_platformURL, _cse_name, _cse_id, _App_Name, _AE_ID, _containerName);
         } catch (error) {
             console.log(`Warning: Could not verify container: ${error.message}`);
         }
-        
+        startNotificationServer();
+        // Create subscription AFTER container exists
+        const notificationURL = "https://massroc.labtlclivorno.it/notifications";
+
+        await createSubscription(
+            _platformURL,
+            _cse_name,
+            _App_Name,
+            _containerName,
+            notificationURL
+        );
+
+
         console.log('✓ Application initialized successfully');
-        
+
     } catch (error) {
         throw new Error(`Failed to initialize oneM2M application: ${error.message}`);
     }
@@ -487,12 +590,12 @@ function matchForTargetAppInstance(allAppInstances, targetName) {
         // Check if the instance name matches the target name
         return instance.name && instance.name === targetName;
     });
-    
+
     console.log(`Found ${matchingInstances.length} instances matching "${targetName}"`);
     if (matchingInstances.length > 0) {
         console.log('Matching instances:', JSON.stringify(matchingInstances, null, 2));
     }
-    
+
     return matchingInstances;
 }
 
@@ -506,70 +609,70 @@ async function initApp(nodeName = ams_pltf) {
     try {
         console.log(`Initializing ${App_Id} (version ${appVersion})`);
         console.log('Obtaining MEC App Instance ID of mn-cse');
-        
+
         // Step 1: Get all MEC App Instances
         const url = `${sandboxURL}/${sandbox_name}/sandbox-ctrl/v1/applications`;
         console.log('Fetching MEC App Instances from:', url);
-        
+
         const allAppInstances = await getAppInstances(url);
         console.log(`Total MEC App Instances retrieved: ${allAppInstances.length}`);
         console.log('MEC App Instances:', JSON.stringify(allAppInstances, null, 2));
-        
+
         // Step 2: Match for target app instance (mep-cse-mn)
         const matchingAppInstances = matchForTargetAppInstance(allAppInstances, cse_name);
         console.log(`Matching App Instances: ${matchingAppInstances.length}`);
-        
+
         if (matchingAppInstances.length === 0) {
             throw new Error(`No matching app instances found for ${cse_name}`);
         }
-        
+
         // Step 3: Select the instance on the desired node (nodeName)
         // If there are multiple matches, prefer the one on the specified nodeName
         let selectedInstance = matchingAppInstances.find(instance => instance.nodeName === nodeName);
-        
+
         // If not found on specified node, use the first matching instance
         if (!selectedInstance) {
             console.log(`No instance found on node ${nodeName}, using first available match`);
             selectedInstance = matchingAppInstances[0];
         }
-        
+
         const currentAppInstanceId = selectedInstance.id;
         const selectedNodeName = selectedInstance.nodeName;
         console.log(`Selected App Instance ID: ${currentAppInstanceId}`);
         console.log(`Selected Node: ${selectedNodeName}`);
-        
+
         // Step 4: Fetch IoT platform information from the selected node
         console.log('Fetching IoT platform information from MEC...');
         const iot_url = `${sandboxURL}/${sandbox_name}/${selectedNodeName}/iots/v1/registered_iot_platforms`;
         console.log('IoT Platform Info URL:', iot_url);
-        
+
         const iot_platforms = await getIotPlatformInfo(iot_url);
         console.log('IoT Platforms:', JSON.stringify(iot_platforms, null, 2));
-        
+
         // Step 5: Extract platform URL, CSE ID, and CSE name
         if (!iot_platforms || iot_platforms.length === 0) {
             throw new Error('No IoT platforms found');
         }
-        
+
         const customServicesTransportInfo = iot_platforms[0].customServicesTransportInfo;
         if (!customServicesTransportInfo || customServicesTransportInfo.length === 0) {
             throw new Error('No customServicesTransportInfo found');
         }
-        
+
         const transportInfo = customServicesTransportInfo[0];
-        
+
         // Extract platform URL
         platformURL = transportInfo.endpoint.uris[0];
         console.log(`IoT platform URL: ${platformURL}`);
-        
+
         // Extract CSE ID
         cse_id = transportInfo.id;
         console.log(`CSE ID: ${cse_id}`);
-        
+
         // Extract CSE name
         cse_name = transportInfo.name;
         console.log(`CSE Name: ${cse_name}`);
-        
+
         return {
             platformURL,
             cse_id,
@@ -577,7 +680,7 @@ async function initApp(nodeName = ams_pltf) {
             currentAppInstanceId,
             nodeName: selectedNodeName
         };
-        
+
     } catch (error) {
         throw new Error(`Failed to initialize app: ${error.message}`);
     }
@@ -597,7 +700,7 @@ async function main() {
         console.log(`Platform URL: ${config.platformURL}`);
         console.log(`CSE ID: ${config.cse_id}`);
         console.log(`CSE Name: ${config.cse_name}`);
-        
+
         // Initialize oneM2M application (creates AE and Container)
         await initOneM2MApp(
             config.platformURL,
@@ -609,27 +712,28 @@ async function main() {
             containerName,
             remote_cse_id
         );
-        
+
         console.log('\n✓ oneM2M application initialized successfully');
-        
+
+
         // Example telemetry data arrays (like in Go main.go)
         const speed = [60, 62, 58, 65, 68];
         const temperature = [25.5, 26.0, 24.8, 25.2, 25.9];
         const fuel = [75, 74, 73, 72, 71];
-        
+
         // Random selection helper
         const getRandomElement = (arr) => arr[Math.floor(Math.random() * arr.length)];
-        
+
         // Send telemetry data in a loop
-        console.log('\n📡 Starting telemetry data transmission...\n');
-        
+        console.log('\nStarting telemetry data transmission...\n');
+
         while (true) {
             const telemetryData = JSON.stringify({
                 temperature: getRandomElement(temperature),
                 speed: getRandomElement(speed),
                 fuel: getRandomElement(fuel)
             });
-            
+
             try {
                 // Create content instance with telemetry data
                 await createContentInstance(
@@ -641,7 +745,7 @@ async function main() {
                     remote_cse_id,
                     telemetryData
                 );
-                
+
                 // After successful create, immediately retrieve latest content instance
                 try {
                     const latest = await retrieveLatestData(
@@ -655,15 +759,18 @@ async function main() {
                 } catch (error) {
                     console.log(`Failed to retrieve latest content instance: ${error.message}`);
                 }
-                
+
             } catch (error) {
                 console.log(`Failed to send telemetry: ${error.message}`);
             }
-            
+
             // Wait 5 seconds before next transmission (like in Go code)
             await sleep(5000);
         }
-        
+        // Start oneM2M notification listener
+
+
+
     } catch (error) {
         console.error('Error:', error.message);
         process.exit(1);
@@ -673,7 +780,7 @@ async function main() {
 // Handle graceful shutdown
 process.on('SIGINT', async () => {
     console.log('\nReceived shutdown signal...');
-    
+
     try {
         // Retrieve latest data before shutdown
         const latest = await retrieveLatestData(platformURL, cse_name, App_Name, AE_ID, containerName);
@@ -681,27 +788,27 @@ process.on('SIGINT', async () => {
     } catch (error) {
         console.log(`Failed to retrieve latest data: ${error.message}`);
     }
-    
+
     try {
         // Deregister AE
         await deregisterAE(platformURL, cse_name, cse_id, App_Name, AE_ID);
     } catch (error) {
         console.log(`Failed to deregister AE: ${error.message}`);
     }
-    
+
     console.log('Exiting...');
     process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
     console.log('\nReceived termination signal...');
-    
+
     try {
         await deregisterAE(platformURL, cse_name, cse_id, App_Name, AE_ID);
     } catch (error) {
         console.log(`Failed to deregister AE: ${error.message}`);
     }
-    
+
     console.log('Exiting...');
     process.exit(0);
 });
@@ -745,7 +852,7 @@ module.exports = {
     getCSEName: () => cse_name
 };
 
-// Run main if this file is executed directly
+// Run main if this file is executed directl
 if (require.main === module) {
     main();
 }
